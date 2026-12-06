@@ -2,7 +2,7 @@ const fs=require('fs');global.window=undefined;
 const JSZip=require('../app/jszip.min.js');
 const {buildReport,fillSheet}=require('../app/xlsx-export.js');
 const tpl=JSON.parse(fs.readFileSync('../app/template.json','utf8'));
-const p={name:'Тест',head:{client:'Клиент А',title:'Ролик',date:'06.12.2026',director:'Житнушкин'},rowNames:{181:'Своя позиция'},expenses:[
+const p={name:'Тест',head:{client:'Клиент А',title:'Ролик',date:'06.12.2026',director:'Режиссёр'},rowNames:{181:'Своя позиция'},expenses:[
  {row:14,type:'cash',amount:10000,comment:'аванс',date:'2026-12-01',t:1},
  {row:14,type:'cash',amount:2500.5,comment:'доплата',date:'2026-12-02',t:2},
  {row:14,type:'bank',amount:50000,date:'2026-12-02',t:3},
