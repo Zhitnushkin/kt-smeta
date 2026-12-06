@@ -23,7 +23,9 @@
       while ((c = cRe.exec(m[3] || ''))) cells.push({ col: colNum(c[1]), ref: c[1] + c[2], row: +c[2], xml: c[0] });
       rows.push({ r: +m[1], attrs: m[2], cells });
     }
-    return { head, tail, rows, sst };
+    const colStyle = {};
+    (head.match(/<col [^>]*>/g) || []).forEach(c => { const mn = +(/min="(\d+)"/.exec(c) || [])[1], mx = +(/max="(\d+)"/.exec(c) || [])[1], st = (/style="(\d+)"/.exec(c) || [])[1]; if (st) for (let i = mn; i <= mx; i++) colStyle[i] = st; });
+    return { head, tail, rows, sst, colStyle };
   }
   function cellInfo(cx, sst) {
     const s = (/ s="(\d+)"/.exec(cx) || [])[1];
@@ -53,7 +55,7 @@
     const m = /^([A-Z]+)(\d+)$/.exec(ref), col = colNum(m[1]), r = +m[2], row = getRow(sh, r);
     let i = row.cells.findIndex(c => c.col >= col);
     const old = i >= 0 && row.cells[i].col === col ? row.cells[i] : null;
-    const s = old ? (/ s="(\d+)"/.exec(old.xml) || [])[1] : null;
+    const s = old ? (/ s="(\d+)"/.exec(old.xml) || [])[1] : (row.attrs.match(/ s="(\d+)"[^>]*customFormat="1"/) || [])[1] || sh.colStyle[col];
     const open = '<c r="' + ref + '"' + (s ? ' s="' + s + '"' : '');
     let x;
     if (val.f != null) x = open + '><f>' + esc(val.f) + '</f><v>' + val.n + '</v></c>';
@@ -101,14 +103,19 @@
     function evalF(src) {
       const toks = src.replace(/\$/g, '').match(/[A-Z]+\d+:[A-Z]+\d+|[A-Z]+\d+(?![\w(])|[A-Z][A-Z0-9.]*(?=\()|\d+(?:\.\d+)?(?:E[+-]?\d+)?|"[^"]*"|[-+*/^(),;&]|<=|>=|<>|[<>=]/g) || [];
       let i = 0; const peek = () => toks[i], next = () => toks[i++];
+      function cmp() { let v = cat(); while (['=', '<>', '<', '>', '<=', '>='].includes(peek())) { const op = next(), w = cat(); v = compare(v, w, op); } return v; }
+      function cat() { let v = expr(); while (peek() === '&') { next(); v = String(v ?? '') + String(expr() ?? ''); } return v; }
+      function compare(a, b, op) { if (a == null) a = typeof b === 'string' ? '' : 0; if (b == null) b = typeof a === 'string' ? '' : 0;
+        if (typeof a === 'string' || typeof b === 'string') { a = String(a).toLowerCase(); b = String(b).toLowerCase(); }
+        return op === '=' ? a === b : op === '<>' ? a !== b : op === '<' ? a < b : op === '>' ? a > b : op === '<=' ? a <= b : a >= b; }
       function expr() { let v = term(); while (peek() === '+' || peek() === '-') { const op = next(), w = term(); v = op === '+' ? num(v) + num(w) : num(v) - num(w); } return v; }
       function term() { let v = pow(); while (peek() === '*' || peek() === '/') { const op = next(), w = pow(); v = op === '*' ? num(v) * num(w) : (num(w) ? num(v) / num(w) : 0); } return v; }
       function pow() { let v = unary(); while (peek() === '^') { next(); v = Math.pow(num(v), num(unary())); } return v; }
       function unary() { if (peek() === '-') { next(); return -num(unary()); } if (peek() === '+') { next(); return unary(); } return atom(); }
-      function args() { const a = []; next(); if (peek() === ')') { next(); return a; } for (;;) { const t = peek(); if (/^[A-Z]+\d+:[A-Z]+\d+$/.test(t)) { next(); const [x, y] = t.split(':'); a.push(range(x, y)); } else a.push(expr()); const s = next(); if (s === ')') return a; } }
+      function args() { const a = []; next(); if (peek() === ')') { next(); return a; } for (;;) { const t = peek(); if (/^[A-Z]+\d+:[A-Z]+\d+$/.test(t) && (toks[i + 1] === ',' || toks[i + 1] === ';' || toks[i + 1] === ')')) { next(); const [x, y] = t.split(':'); a.push(range(x, y)); } else a.push(cmp()); const s = next(); if (s === ')') return a; } }
       function atom() {
         const t = next();
-        if (t === '(') { const v = expr(); next(); return v; }
+        if (t === '(') { const v = cmp(); next(); return v; }
         if (/^\d/.test(t)) return +t;
         if (/^"/.test(t)) return t.slice(1, -1);
         if (/^[A-Z]+\d+:[A-Z]+\d+$/.test(t)) { const [x, y] = t.split(':'); return range(x, y).reduce((s, v) => s + (typeof v === 'number' ? v : 0), 0); }
@@ -116,6 +123,7 @@
         if (/^[A-Z]/.test(t)) {
           const a = args(), flat = a.flatMap(x => Array.isArray(x) ? x.filter(v => typeof v === 'number') : [num(x)]);
           switch (t) {
+            case 'IF': return (typeof a[0] === 'string' ? a[0] !== '' : !!num(a[0])) ? (a.length > 1 ? a[1] : true) : (a.length > 2 ? a[2] : false);
             case 'SUM': return flat.reduce((s, v) => s + v, 0);
             case 'ROUND': { const n = num(a[0]), d = num(a[1]), k = Math.pow(10, d); return Math.round(n * k + Math.sign(n) * 1e-9) / k; }
             case 'ABS': return Math.abs(num(a[0]));
@@ -126,14 +134,15 @@
         }
         return 0;
       }
-      return expr();
+      return cmp();
     }
     // записать кэш
     for (const ref in formulas) {
       const info = cells[ref], v = value(ref), c = info.cell;
-      const n = typeof v === 'number' && isFinite(v) ? Math.round(v * 1e9) / 1e9 : 0;
-      c.xml = c.xml.replace(/^<c[^>]*?(?=\/?>)/, o => o.replace(/ t="\w+"/, '')).replace(/<v>[\s\S]*?<\/v>|<v\/>/, '');
-      c.xml = c.xml.replace(/(<f[^>]*?(?:\/>|>[\s\S]*?<\/f>))/, '$1<v>' + n + '</v>');
+      const isStr = typeof v === 'string', isB = typeof v === 'boolean';
+      const out = isStr ? esc(v) : isB ? (v ? 1 : 0) : (typeof v === 'number' && isFinite(v) ? Math.round(v * 1e9) / 1e9 : 0);
+      c.xml = c.xml.replace(/^<c[^>]*?(?=\/?>)/, o => o.replace(/ t="\w+"/, '') + (isStr ? ' t="str"' : isB ? ' t="b"' : '')).replace(/<v>[\s\S]*?<\/v>|<v\/>/, '');
+      c.xml = c.xml.replace(/(<f[^>]*?(?:\/>|>[\s\S]*?<\/f>))/, '$1<v>' + out + '</v>');
     }
     return value;
   }
@@ -173,12 +182,33 @@
       }
     }
     const names = p.rowNames || {};
-    for (const pos of tpl.positions) if (!pos.n && names[pos.r]) setCell(sh, 'B' + pos.r, { s: names[pos.r] });
+    for (const pos of tpl.positions) { const nm = (names[pos.r] || '').trim(); if (nm && nm !== pos.n) setCell(sh, 'B' + pos.r, { s: nm }); }
+    // Приход: до 5 мест (строка с источником, ниже — «без налога» C, налог D, с налогом E по формуле шаблона)
+    incomeGroups(p).slice(0, INC_ROWS.length).forEach((g, i) => {
+      const r = INC_ROWS[i];
+      setCell(sh, 'B' + (r - 1), { s: g.source });
+      setCell(sh, 'C' + r, amounts(g.list));
+      setCell(sh, 'D' + r, { n: g.rate / 100 });
+    });
     const h = p.head || {};
     for (const k in HEAD) if (h[k] && String(h[k]).trim()) setCell(sh, HEAD[k], { s: String(h[k]).trim() });
     const value = recalc(sh);
     return { xml: serialize(sh), value };
   }
+
+  const INC_ROWS = [242, 245, 248, 251, 254];
+  function incomeGroups(p) {
+    const out = [], idx = {};
+    [...(p.incomes || [])].sort((a, b) => (a.date || '').localeCompare(b.date || '') || (a.t || 0) - (b.t || 0)).forEach(x => {
+      const src = (x.source || '').trim() || 'Без источника', rate = +x.rate || 0, k = src.toLowerCase() + '|' + rate;
+      if (!(+x.net)) return;
+      if (!(k in idx)) { idx[k] = out.length; out.push({ source: src, rate, list: [] }); }
+      out[idx[k]].list.push(r2(+x.net));
+    });
+    return out;
+  }
+  const grossOf = (net, rate) => net / (1 - (+rate || 0) / 100);
+  root.incomeGroups = incomeGroups; root.INC_SLOTS = INC_ROWS.length; root.incGross = grossOf;
 
   async function buildReport(tpl, p, JSZip) {
     const { xml } = fillSheet(tpl, p);
@@ -189,5 +219,5 @@
       mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
   }
   root.buildReport = buildReport; root.fillSheet = fillSheet;
-  if (typeof module !== 'undefined') module.exports = { buildReport, fillSheet };
+  if (typeof module !== 'undefined') module.exports = { buildReport, fillSheet, incomeGroups };
 })(typeof window !== 'undefined' ? window : globalThis);

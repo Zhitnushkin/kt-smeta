@@ -10,10 +10,9 @@ for n in z.namelist():
     if n == '[Content_Types].xml': s = s.replace('<Override PartName="/xl/calcChain.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.calcChain+xml"/>', '')
     if n == 'xl/_rels/workbook.xml.rels': s = re.sub(r'<Relationship Id="rId\d+" Type="[^"]*/calcChain" Target="calcChain.xml"/>', '', s)
     if n == 'xl/workbook.xml': s = s.replace('<calcPr calcId="191028"/>', '<calcPr calcId="191028" fullCalcOnLoad="1"/>')
-    if n == 'xl/worksheets/sheet1.xml':
-        for ref in ('C242','C245','C248','C251','C254'):
-            s, k = re.subn(r'<c r="%s"( s="\d+")?[^>]*>(?:<v>[^<]*</v>)</c>' % ref, r'<c r="%s"\1/>' % ref, s); assert k == 1, ref
     parts[n] = s
+import os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import tpl_edit
+tpl_edit.apply(parts)
 assert 'calcChain' not in parts['[Content_Types].xml'] and 'calcChain' not in parts['xl/_rels/workbook.xml.rels'] and 'fullCalcOnLoad' in parts['xl/workbook.xml']
 ws = openpyxl.load_workbook(src).active
 def green(r):

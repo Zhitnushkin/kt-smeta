@@ -243,7 +243,10 @@ function evalExpr(s){ if(!s)return 0; const t=s.replace(/,/g,'.').match(/(\d*\.?
   const a=[nums[0]],o=[];for(let i=0;i<ops.length;i++){const op=ops[i],n=nums[i+1];
     if(op==='×')a[a.length-1]*=n;else if(op==='÷')a[a.length-1]=n?a[a.length-1]/n:0;else{o.push(op);a.push(n)}}
   return Math.round(a.reduce((s,v,i)=>i?(o[i-1]==='+'?s+v:s-v):v,0)*100)/100 }
-const posName=(p,r)=>{const x=POS[r];if(!x)return'Позиция не найдена';return x.n||(p&&p.rowNames&&p.rowNames[r])||'Свободная строка'};
+const posName=(p,r)=>{const x=POS[r];if(!x)return'Позиция не найдена';return (p&&p.rowNames&&p.rowNames[r])||x.n||'Свободная строка'};
+const renamed=(p,r)=>!!(p&&p.rowNames&&p.rowNames[r]&&POS[r]&&POS[r].n&&p.rowNames[r]!==POS[r].n);
+const incGross=x=>(+x.net||0)/(1-(+x.rate||0)/100);
+function incStats(p){let net=0,gr=0;(p.incomes||[]).forEach(x=>{net+=+x.net||0;gr+=incGross(x)});return{net,gr}}
 const posSec=r=>POS[r]?SECS[POS[r].s]:'';
 const isFree=r=>POS[r]&&!POS[r].n;
 function recentRows(p){const seen=new Set(),out=[];
@@ -266,7 +269,7 @@ function shell(title,left,right,body,bar=''){
 function renderHome(){
   const list=Object.values(P).sort((a,b)=>(b.upd||0)-(a.upd||0));
   const act=list.filter(p=>!p.archived),arch=list.filter(p=>p.archived);
-  const card=p=>{const s=stats(p);return `<button class="item" data-open="${esc(p.id)}"><div class="t"><div>${esc(p.name)}</div><div class="small muted">Выдано ${money(s.cash)} · Перечислено ${money(s.bank)}</div></div><div class="a">${money(s.all)}</div></button>`};
+  const card=p=>{const s=stats(p);return `<button class="item" data-open="${esc(p.id)}"><div class="t"><div>${esc(p.name)}</div><div class="small muted">Выдано ${money(s.cash)} · Перечислено ${money(s.bank)}${(p.incomes||[]).length?' · Приход '+money(incStats(p).net):''}</div></div><div class="a">${money(s.all)}</div></button>`};
   shell('Проекты','',`<button class="ib" data-act="newp" aria-label="Новый проект">＋</button>`,
    `<p class="hint" style="text-align:center">Расходы директора → смета «Коровин и Тихомиров»</p>`+
    (act.length?`<div class="list">${act.map(card).join('')}</div>`:`<div class="empty">Проектов пока нет.<br>Создайте первый — например, по названию ролика.</div>`)+
@@ -277,8 +280,9 @@ function renderHome(){
 function renderProject(p){
   const s=stats(p);
   const kpis=`<div class="kpis"><div class="kpi"><span>Выдано</span><b style="color:var(--acc)">${money(s.cash)}</b></div><div class="kpi"><span>Перечислено без НДС</span><b class="a bank">${money(s.bank)}</b></div><div class="kpi"><span>Всего</span><b>${money(s.all)}</b></div></div>`;
-  const seg=`<div class="seg two" role="tablist"><button class="${view.tab!=='pos'?'on':''}" data-act="tablog" role="tab">По дням</button><button class="${view.tab==='pos'?'on':''}" data-act="tabpos" role="tab">По статьям сметы</button></div>`;
+  const seg=`<div class="seg" role="tablist"><button class="${view.tab!=='pos'&&view.tab!=='inc'?'on':''}" data-act="tablog" role="tab">По дням</button><button class="${view.tab==='pos'?'on':''}" data-act="tabpos" role="tab">По статьям</button><button class="${view.tab==='inc'?'on':''}" data-act="tabinc" role="tab">Приход</button></div>`;
   let list='';
+  if(view.tab==='inc') return renderInc(p,seg);
   if(view.tab==='pos'){
     const m=rowSums(p),rows=Object.keys(m).map(Number).filter(r=>POS[r]).sort((a,b)=>a-b);
     const bySec={};rows.forEach(r=>(bySec[POS[r].s]=bySec[POS[r].s]||[]).push(r));
@@ -294,6 +298,37 @@ function renderProject(p){
   shell(p.name,`<button class="ib" data-act="home" aria-label="Назад">‹</button>`,`<button class="ib" data-act="editp" aria-label="Настройки проекта">⋯</button>`,seg+kpis+list,
    `<div class="bar"><div class="in"><button class="save" data-act="newexp">Добавить расход</button></div></div>`);
 }
+function renderInc(p,seg){
+  const st=incStats(p),L=[...(p.incomes||[])].sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b.t||0)-(a.t||0)),groups=incomeGroups(p),over=groups.length>INC_SLOTS;
+  const body=seg+`<div class="kpis"><div class="kpi"><span>Без налога</span><b style="color:var(--ok)">${money(st.net)}</b></div><div class="kpi"><span>С налогом</span><b>${money(st.gr)}</b></div><div class="kpi"><span>Мест в смете</span><b style="color:${over?'var(--bad)':'inherit'}">${groups.length} из ${INC_SLOTS}</b></div></div>
+   <p class="hint">В смете блок «Получено»: источник → B, сумма без налога → C, налог → D («с налогом 10%»), сумма с налогом считается формулой в E. Приходы с одинаковым источником и налогом складываются.</p>
+   ${over?`<p class="hint" style="color:var(--bad)">В шаблоне только ${INC_SLOTS} мест для прихода. Сейчас источников ${groups.length}, лишние не попадут в выгрузку — объедините их.</p>`:''}
+   ${L.length?`<div class="list">${L.map(x=>`<button class="item" data-edit="${esc(x.id)}"><div class="t"><div>${esc(x.source||'Без источника')}</div><div class="small muted">${esc([dayName(x.date),'налог '+(+x.rate||0)+'%','с налогом '+money(incGross(x))].join(' · '))}</div></div><div class="a" style="color:var(--ok)">+${money(x.net)}</div></button>`).join('')}</div>`:`<div class="empty">Приходов пока нет.</div>`}`;
+  shell(p.name,`<button class="ib" data-act="home" aria-label="Назад">‹</button>`,`<button class="ib" data-act="editp" aria-label="Настройки проекта">⋯</button>`,body,
+   `<div class="bar"><div class="in"><button class="save inc" data-act="newinc">Добавить приход</button></div></div>`);
+}
+function renderIncEntry(p){
+  const d=view.draft, amt=evalExpr(d.expr), hasOp=/[+\-×÷]/.test(d.expr), rate=num(String(d.rate).replace(',','.'))||0;
+  const row=(lab,inner)=>`<div class="row"><label>${lab}</label>${inner}</div>`;
+  const srcs=[...new Set(Object.values(P).flatMap(q=>q.incomes||[]).sort((a,b)=>(b.t||0)-(a.t||0)).map(x=>(x.source||'').trim()).filter(Boolean))].filter(t=>!d.source||t.toLowerCase().includes(d.source.toLowerCase())&&t!==d.source).slice(0,10);
+  const rates=[...new Set([0,6,10,12,15,...Object.values(P).flatMap(q=>q.incomes||[]).map(x=>+x.rate||0)])].sort((a,b)=>a-b);
+  const body=`<div class="big inc" data-act="pad">+${money(amt).replace(' ₽','')} ₽</div>
+   <div class="expr">${hasOp?esc(d.expr):(amt?'без налога · с налогом '+money(amt/(1-rate/100)):'сумма без налога')}</div>
+   <div class="rows">
+   ${row('Источник',`<input data-f="source" value="${esc(d.source)}" placeholder="Откуда пришли деньги" autocomplete="off">`)}${view.focus==='source'&&srcs.length?`<div class="chips">${srcs.map(t=>`<button class="chip" data-pick="source" data-v="${esc(t)}">${esc(t)}</button>`).join('')}</div>`:''}
+   ${row('Налог, %',`<input data-f="rate" inputmode="decimal" value="${esc(d.rate)}" placeholder="0">`)}
+   <div class="chips">${rates.map(r=>`<button class="chip ${rate===r&&String(d.rate)!==''?'on':''}" data-pick="rate" data-v="${r}">${r}%</button>`).join('')}</div>
+   ${row('Дата',`<span class="val set">${esc(dayName(d.date))}</span><span class="chev">›</span><input type="date" data-f="date" value="${esc(d.date)}">`)}
+   </div>
+   ${amt?`<p class="small muted" style="margin:8px 4px">С налогом: ${money(amt)} / (1 − ${rate}%) = <b style="color:var(--ink)">${money(amt/(1-rate/100))}</b></p>`:''}
+   ${d.id?`<div class="btns" style="margin-top:16px"><button class="btn danger wide" data-act="delentry">Удалить запись</button></div>`:''}
+   ${view.showPad?`<div style="height:300px"></div>`:''}`;
+  const padHtml=view.showPad?`<div class="pad">${['7','8','9','÷','4','5','6','×','1','2','3','−',',','0','⌫','+'].map(k=>`<button data-k="${k}" class="${'÷×−+'.includes(k)?'op':''}" aria-label="${k==='⌫'?'Стереть':k}">${k}</button>`).join('')}</div>`:'';
+  shell(d.id?'Приход':'Новый приход',`<button class="ib" data-act="cancel" aria-label="Закрыть">✕</button>`,'',body,
+   `<div class="bar"><div class="in" style="flex-direction:column;gap:0;align-items:stretch">${padHtml}<div style="display:flex;gap:12px;align-items:center;padding-top:10px">
+   <button class="save inc" data-act="saveentry" ${amt>0?'':'disabled'}>Сохранить</button></div></div></div>`);
+  if(view.focus){const el=$app.querySelector(`[data-f="${view.focus}"]`);if(el){el.focus();const l=el.value.length;try{el.setSelectionRange(l,l)}catch(e){}}}
+}
 function renderEditProject(p){
   const isNew=!p; const d=p||{name:'',head:{}};const h=d.head||{};
   shell(isNew?'Новый проект':'Настройки проекта',`<button class="ib" data-act="${isNew?'home':'back'}" aria-label="Назад">‹</button>`,'',
@@ -306,15 +341,17 @@ function renderEditProject(p){
   if(isNew) setTimeout(()=>document.getElementById('f-name')?.focus(),50);
 }
 function renderEntry(p){
+  if(view.draft.kind==='inc') return renderIncEntry(p);
   const d=view.draft, amt=evalExpr(d.expr), tp=d.type==='bank'?'bank':'cash';
   const hasOp=/[+\-×÷]/.test(d.expr);
   const row=(lab,inner)=>`<div class="row"><label>${lab}</label>${inner}</div>`;
-  const posVal=d.row?`<span class="val pos set" data-act="pos">${esc(posName(p,d.row))}<span class="sub">${esc(posSec(d.row))} · стр. ${d.row}</span></span>`:`<span class="val pos" data-act="pos">Выбрать в смете</span>`;
+  const posVal=d.row?`<span class="val pos set" data-act="pos">${esc(posName(p,d.row))}<span class="sub">${esc(posSec(d.row))} · стр. ${d.row}${renamed(p,d.row)?' · переименована':''}</span></span>`:`<span class="val pos" data-act="pos">Выбрать в смете</span>`;
   const body=`<div class="big ${tp==='bank'?'bank':''}" data-act="pad">${money(amt).replace(' ₽','')} ₽</div>
    <div class="expr">${hasOp?esc(d.expr):''}</div>
    <div class="seg two type" role="tablist" style="margin-top:8px"><button class="cash ${tp==='cash'?'on':''}" data-type="cash" role="tab">Выдано</button><button class="bank ${tp==='bank'?'on':''}" data-type="bank" role="tab">Перечислено без НДС</button></div>
    <div class="rows">
    ${row('Позиция',posVal+'<span class="chev">›</span>')}
+   ${d.row?`<div style="display:flex;justify-content:flex-end;padding:6px 0"><button class="pill" data-act="rename"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg><span>Название строки в смете</span></button></div>`:''}
    ${row('Дата',`<span class="val set">${esc(dayName(d.date))}</span><span class="chev">›</span><input type="date" data-f="date" value="${esc(d.date)}">`)}
    ${row('Комментарий',`<input data-f="comment" value="${esc(d.comment)}" placeholder="Попадёт в столбец K">`)}
    </div>
@@ -329,7 +366,7 @@ function renderEntry(p){
 function posListHtml(p,q){
   q=(q||'').trim().toLowerCase();const cur=view.draft&&view.draft.row,m=rowSums(p);
   const item=r=>{const x=POS[r],free=!x.n,nm=posName(p,r),g=m[r];
-    return `<button class="item ${cur===r?'cur':''}" data-pos="${r}"><div class="t"><div class="wrap ${free&&!p.rowNames?.[r]?'free':''}">${esc(nm)}${free&&p.rowNames?.[r]?' <span class="small muted">(своя)</span>':''}</div>${g?`<div class="small muted">уже ${money(g.cash+g.bank)}</div>`:''}${q?`<div class="small muted">${esc(SECS[x.s])}</div>`:''}</div><span class="rn">${r}</span></button>`};
+    return `<button class="item ${cur===r?'cur':''}" data-pos="${r}"><div class="t"><div class="wrap ${free&&!p.rowNames?.[r]?'free':''}">${esc(nm)}${p.rowNames?.[r]&&(free||renamed(p,r))?' <span class="small muted">(своё название)</span>':''}</div>${g?`<div class="small muted">уже ${money(g.cash+g.bank)}</div>`:''}${q?`<div class="small muted">${esc(SECS[x.s])}</div>`:''}</div><span class="rn">${r}</span></button>`};
   if(q){const hits=TPL.positions.filter(x=>posName(p,x.r).toLowerCase().includes(q)||SECS[x.s].toLowerCase().includes(q)||String(x.r)===q);
     return hits.length?`<div class="list">${hits.map(x=>item(x.r)).join('')}</div>`:`<div class="empty">Ничего не нашлось. Можно выбрать «Свободную строку» в нужном разделе и дать ей своё название.</div>`}
   const rec=recentRows(p).slice(0,6);
@@ -339,9 +376,9 @@ function posListHtml(p,q){
 function sheetHtml(){
   const p=P[view.pid],s=view.sheet;
   if(s==='pos') return `<div class="sheet" data-act="closesheet"><div class="box tall"><h3>Позиция в смете</h3><input class="search" id="pos-q" type="search" placeholder="Поиск: такси, буфет, 2й режиссёр…" autocomplete="off" value="${esc(view.q||'')}"><div class="scroll" id="pos-list">${posListHtml(p,view.q)}</div></div></div>`;
-  if(s==='rowname'){const r=view.rowPick;return `<div class="sheet" data-act="closesheet"><div class="box"><h3>Свободная строка ${r}</h3><p class="hint">Раздел «${esc(posSec(r))}». Название попадёт в столбец B этой строки сметы.</p>
-    <label class="field"><span>Название позиции</span><input id="rn-name" value="${esc(p.rowNames?.[r]||'')}" placeholder="Например, Бензин" autocomplete="off"></label>
-    <div class="btns"><button class="btn" data-act="closesheet">Отмена</button><button class="btn main" data-act="rnok">Готово</button></div></div></div>`}
+  if(s==='rowname'){const r=view.rowPick,orig=POS[r]&&POS[r].n;return `<div class="sheet" data-act="closesheet"><div class="box"><h3>${orig?'Строка '+r:'Свободная строка '+r}</h3><p class="hint">Раздел «${esc(posSec(r))}». Название попадёт в столбец B этой строки сметы (только в этом проекте).${orig?' В шаблоне: «'+esc(orig)+'».':''}</p>
+    <label class="field"><span>Название позиции</span><input id="rn-name" value="${esc(p.rowNames?.[r]||orig||'')}" placeholder="Например, Бензин" autocomplete="off"></label>
+    <div class="btns"><button class="btn" data-act="closesheet">Отмена</button><button class="btn main" data-act="rnok">Готово</button>${orig&&renamed(p,r)?'<button class="btn wide" data-act="rnreset">Вернуть название из шаблона</button>':''}</div></div></div>`}
   if(s==='bkintro') return `<div class="sheet"><div class="box"><h3>Куда сохранять резервную копию</h3>
    <p class="small muted" style="margin:0 4px 10px">Записи хранятся только на этом телефоне. Чтобы ничего не потерять, приложение будет напоминать обновить копию, когда появились новые записи (не чаще раза в 3 часа). Копия — один файл в одном и том же месте.</p>
    <ol class="steps"><li>Нажмите «Сохранить копию» — сейчас или позже по напоминанию.</li><li>В меню выберите <b>«Сохранить в Файлы»</b>.</li><li>Выберите место, например <b>iCloud Drive</b>, и создайте папку «Коровин и Тихомиров».</li><li>В следующие разы выбирайте ту же папку и нажимайте <b>«Заменить»</b> — там всегда будет одна актуальная копия.</li></ol>
@@ -352,12 +389,17 @@ function sheetHtml(){
 }
 
 /* ---------- действия ---------- */
-function openDraft(x,row){
+function openDraft(x,row,kind){
+  if(kind==='inc'||(x&&x.source!==undefined&&x.net!==undefined)){view.draft=x?{...x,kind:'inc',expr:String(x.net??'').replace('.',','),rate:x.rate??''}:{kind:'inc',expr:'',source:'',rate:localStorage.getItem('kt.rate')??'',date:today()};view.showPad=!x;view.focus=null;render();window.scrollTo(0,0);return}
   view.draft=x?{...x,expr:String(x.amount??'').replace('.',',')}:{expr:'',row:row||null,type:localStorage.getItem(LS_TYPE)==='bank'?'bank':'cash',date:today(),comment:''};
   view.showPad=!x; view.focus=null; render(); window.scrollTo(0,0)}
 function saveEntry(){
   const p=P[view.pid],d=view.draft,amt=evalExpr(d.expr),t=Date.now();
   if(!(amt>0)){toast('Введите сумму');return}
+  if(d.kind==='inc'){const rate=num(String(d.rate).replace(',','.'))||0;if(rate>=100){toast('Налог должен быть меньше 100%');return}
+    const x={id:d.id||uid(),source:(d.source||'').trim(),net:amt,rate,date:d.date||today(),t:d.t||t};
+    p.incomes=(p.incomes||[]).filter(i=>i.id!==x.id).concat(x);try{localStorage.setItem('kt.rate',String(rate))}catch(e){}
+    save(p.id);view.draft=null;render();toast(incomeGroups(p).length>INC_SLOTS?'Сохранено. Источников больше '+INC_SLOTS+' — лишние не попадут в смету':'Сохранено');return}
   if(!d.row){view.sheet='pos';view.q='';render();setTimeout(()=>document.getElementById('pos-q')?.focus(),60);return}
   const x={id:d.id||uid(),row:d.row,type:d.type==='bank'?'bank':'cash',amount:amt,date:d.date||today(),comment:(d.comment||'').trim(),t:d.t||t};
   p.expenses=(p.expenses||[]).filter(i=>i.id!==x.id).concat(x);
@@ -376,11 +418,12 @@ function pickRow(r){const p=P[view.pid];
   if(isFree(r)){view.rowPick=r;view.sheet='rowname';render();setTimeout(()=>{const el=document.getElementById('rn-name');if(el){el.focus();el.select()}},60);return}
   view.draft.row=r;view.sheet=null;view.q='';render()}
 $app.addEventListener('click',e=>{
-  const t=e.target.closest('[data-act],[data-open],[data-edit],[data-k],[data-pos],[data-type],[data-addpos]');if(!t)return;
+  const t=e.target.closest('[data-act],[data-open],[data-edit],[data-k],[data-pos],[data-type],[data-addpos],[data-pick]');if(!t)return;
   if(t.classList.contains('sheet')&&e.target!==t)return;
   const p=P[view.pid],a=t.dataset.act;
   if(t.dataset.open){view.tab='log';view.name='project';view.pid=t.dataset.open;render();window.scrollTo(0,0);return}
-  if(t.dataset.edit){const x=(p.expenses||[]).find(i=>i.id===t.dataset.edit);if(x)openDraft(x);return}
+  if(t.dataset.edit){const x=(p.expenses||[]).find(i=>i.id===t.dataset.edit);if(x){openDraft(x);return}const y=(p.incomes||[]).find(i=>i.id===t.dataset.edit);if(y)openDraft(y,null,'inc');return}
+  if(t.dataset.pick){view.draft[t.dataset.pick]=t.dataset.v;view.focus=null;render();return}
   if(t.dataset.addpos){openDraft(null,+t.dataset.addpos);return}
   if(t.dataset.pos){pickRow(+t.dataset.pos);return}
   if(t.dataset.type){view.draft.type=t.dataset.type;render();return}
@@ -402,14 +445,18 @@ $app.addEventListener('click',e=>{
       save(view.pid);view.name='project';render();break}
     case'archp':p.archived=!p.archived;save(p.id);view.name='home';render();break;
     case'delp':view.sheet='confirm';view.confirm={text:`Удалить проект «${p.name}» со всеми записями?`,run:()=>{delete P[p.id];persistLocal();view.name='home';view.pid=null}};render();break;
-    case'delentry':view.sheet='confirm';view.confirm={text:'Удалить эту запись?',run:()=>{const id=view.draft.id;p.expenses=(p.expenses||[]).filter(x=>x.id!==id);save(p.id);view.draft=null}};render();break;
+    case'delentry':view.sheet='confirm';view.confirm={text:'Удалить эту запись?',run:()=>{const id=view.draft.id;p.expenses=(p.expenses||[]).filter(x=>x.id!==id);p.incomes=(p.incomes||[]).filter(x=>x.id!==id);save(p.id);view.draft=null}};render();break;
     case'confirmyes':{const r=view.confirm.run;view.sheet=null;r();render();break}
-    case'closesheet':{view.sheet=view.sheet==='rowname'&&view.draft?'pos':null;const y=window.scrollY;render();window.scrollTo(0,y);break}
+    case'closesheet':{view.sheet=view.sheet==='rowname'&&view.draft&&view.draft.row!==view.rowPick?'pos':null;const y=window.scrollY;render();window.scrollTo(0,y);break}
     case'rnok':{const nm=document.getElementById('rn-name').value.trim();if(!nm){toast('Введите название');return}
-      p.rowNames=p.rowNames||{};p.rowNames[view.rowPick]=nm;save(p.id);view.draft.row=view.rowPick;view.sheet=null;view.q='';render();break}
+      p.rowNames=p.rowNames||{};if(POS[view.rowPick]&&nm===POS[view.rowPick].n)delete p.rowNames[view.rowPick];else p.rowNames[view.rowPick]=nm;save(p.id);view.draft.row=view.rowPick;view.sheet=null;view.q='';render();break}
     case'newexp':openDraft();break;
     case'tablog':view.tab='log';render();break;
     case'tabpos':view.tab='pos';render();break;
+    case'tabinc':view.tab='inc';render();break;
+    case'newinc':openDraft(null,null,'inc');break;
+    case'rename':view.rowPick=view.draft.row;view.sheet='rowname';render();setTimeout(()=>{const el=document.getElementById('rn-name');if(el){el.focus();el.select()}},60);break;
+    case'rnreset':{delete p.rowNames[view.rowPick];save(p.id);view.sheet=null;render();break}
     case'pos':view.sheet='pos';view.q='';document.activeElement?.blur();render();{const cur=document.querySelector('#pos-list .item.cur');if(cur)cur.scrollIntoView({block:'center'})}break;
     case'export':exportXlsx(p);break;
     case'backup':doBackup();break;
@@ -422,12 +469,13 @@ $app.addEventListener('click',e=>{
   }
 });
 $app.addEventListener('focusin',e=>{const f=e.target.dataset?.f;if(!f||!view.draft||f==='date')return;
-  if(view.showPad){view.showPad=false;view.focus=f;render()}});
+  if(view.showPad||(view.focus!==f&&f==='source')){view.showPad=false;view.focus=f;render()}});
 $app.addEventListener('input',e=>{
   if(e.target.id==='pos-q'){view.q=e.target.value;const l=document.getElementById('pos-list');if(l){l.innerHTML=posListHtml(P[view.pid],view.q);l.scrollTop=0}return}
   const f=e.target.dataset?.f;if(!f||!view.draft)return;
   view.draft[f]=e.target.value;
-  if(f==='date'){if(!e.target.value)view.draft.date=today();render()}});
+  if(f==='date'){if(!e.target.value)view.draft.date=today();render()}
+  else if(f==='source'||f==='rate'){view.focus=f;render()}});
 $app.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT'){
   if(e.target.id==='rn-name'){e.preventDefault();$app.querySelector('[data-act="rnok"]')?.click();return}
   if(e.target.id==='pos-q'){e.target.blur();return}
