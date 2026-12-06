@@ -55,7 +55,7 @@
     const m = /^([A-Z]+)(\d+)$/.exec(ref), col = colNum(m[1]), r = +m[2], row = getRow(sh, r);
     let i = row.cells.findIndex(c => c.col >= col);
     const old = i >= 0 && row.cells[i].col === col ? row.cells[i] : null;
-    const s = old ? (/ s="(\d+)"/.exec(old.xml) || [])[1] : (row.attrs.match(/ s="(\d+)"[^>]*customFormat="1"/) || [])[1] || sh.colStyle[col];
+    const s = val.st != null ? val.st : old ? (/ s="(\d+)"/.exec(old.xml) || [])[1] : (row.attrs.match(/ s="(\d+)"[^>]*customFormat="1"/) || [])[1] || sh.colStyle[col];
     const open = '<c r="' + ref + '"' + (s ? ' s="' + s + '"' : '');
     let x;
     if (val.f != null) x = open + '><f>' + esc(val.f) + '</f><v>' + val.n + '</v></c>';
@@ -162,7 +162,7 @@
     [...(p.expenses || [])].sort((a, b) => (a.date || '').localeCompare(b.date || '') || (a.t || 0) - (b.t || 0)).forEach(x => {
       if (!valid.has(x.row) || !(+x.amount)) return;
       const g = by[x.row] = by[x.row] || { cash: [], bank: [], com: [] };
-      (x.type === 'bank' ? g.bank : g.cash).push(r2(+x.amount));
+      (x.type === 'bank' ? g.bank : g.cash).push({ net: r2(+x.amount), rate: +x.rate || 0, vat: !!x.vat });
       if (x.comment && x.comment.trim()) g.com.push(x.comment.trim());
     });
     const cellVal = ref => { for (const row of sh.rows) for (const c of row.cells) if (c.ref === ref) return cellInfo(c.xml, sst).val; return null; };
@@ -171,9 +171,16 @@
       const sum = r2(list.reduce((s, v) => s + v, 0));
       return list.length === 1 ? { n: sum } : { f: list.map(v => String(v)).join('+'), n: sum };
     };
+    // итоговая сумма с налогом: формула показывает, из чего сложилась (10000/(1-0.1)*1.05+500)
+    const expAmounts = list => {
+      if (!list.length) return null;
+      const terms = list.map(x => x.rate || x.vat ? String(x.net) + (x.rate ? '/(1-' + (x.rate / 100) + ')' : '') + (x.vat ? '*1.05' : '') : String(x.net));
+      const n = list.reduce((s, x) => s + grossOf(x.net, x.rate, x.vat), 0);
+      return list.length === 1 && !list[0].rate && !list[0].vat ? { n: list[0].net } : { f: terms.join('+'), n };
+    };
     for (const r in by) {
       const g = by[r];
-      const e = amounts(g.cash), f = amounts(g.bank);
+      const e = expAmounts(g.cash), f = expAmounts(g.bank);
       if (e) setCell(sh, 'E' + r, e);
       if (f) setCell(sh, 'F' + r, f);
       if (g.com.length) {
@@ -188,7 +195,8 @@
       const r = INC_ROWS[i];
       setCell(sh, 'B' + (r - 1), { s: g.source });
       setCell(sh, 'C' + r, amounts(g.list));
-      setCell(sh, 'D' + r, { n: g.rate / 100 });
+      setCell(sh, 'D' + r, { n: g.rate / 100, st: g.vat && tpl.meta ? tpl.meta.incVat[r] : undefined });
+      if (g.vat) setCell(sh, 'E' + r, { f: 'IF(C' + r + '="","",C' + r + '/(1-D' + r + ')*1.05)', n: 0 });
     });
     const h = p.head || {};
     for (const k in HEAD) if (h[k] && String(h[k]).trim()) setCell(sh, HEAD[k], { s: String(h[k]).trim() });
@@ -200,14 +208,14 @@
   function incomeGroups(p) {
     const out = [], idx = {};
     [...(p.incomes || [])].sort((a, b) => (a.date || '').localeCompare(b.date || '') || (a.t || 0) - (b.t || 0)).forEach(x => {
-      const src = (x.source || '').trim() || 'Без источника', rate = +x.rate || 0, k = src.toLowerCase() + '|' + rate;
+      const src = (x.source || '').trim() || 'Без источника', rate = +x.rate || 0, vat = !!x.vat, k = src.toLowerCase() + '|' + rate + '|' + vat;
       if (!(+x.net)) return;
-      if (!(k in idx)) { idx[k] = out.length; out.push({ source: src, rate, list: [] }); }
+      if (!(k in idx)) { idx[k] = out.length; out.push({ source: src, rate, vat, list: [] }); }
       out[idx[k]].list.push(r2(+x.net));
     });
     return out;
   }
-  const grossOf = (net, rate) => net / (1 - (+rate || 0) / 100);
+  const grossOf = (net, rate, vat) => net / (1 - (+rate || 0) / 100) * (vat ? 1.05 : 1);
   root.incomeGroups = incomeGroups; root.INC_SLOTS = INC_ROWS.length; root.incGross = grossOf;
 
   async function buildReport(tpl, p, JSZip) {

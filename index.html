@@ -185,6 +185,7 @@ h2{text-transform:none;letter-spacing:0}
 .sums{text-align:right;white-space:nowrap;font-size:15px;line-height:1.3}
 .hint{font-size:13px;color:var(--mute);margin:0 4px 10px}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+.chips.wrap{flex-wrap:wrap;overflow:visible}
 </style>
 </head>
 <body>
@@ -235,7 +236,14 @@ const agoText=t=>{if(!t)return'ещё не сохранялась';const m=Math.
 
 /* ---------- helpers ---------- */
 function toast(t){const e=document.createElement('div');e.className='toast';e.textContent=t;document.body.appendChild(e);setTimeout(()=>e.remove(),2600)}
-function stats(p){let cash=0,bank=0;(p.expenses||[]).forEach(x=>{if(x.type==='bank')bank+=+x.amount||0;else cash+=+x.amount||0});return{cash,bank,all:cash+bank}}
+const gross=(net,rate,vat)=>(+net||0)/(1-(+rate||0)/100)*(vat?1.05:1);
+const expTotal=x=>gross(x.amount,x.rate,x.vat);
+const taxText=(rate,vat)=>[(+rate?'налог '+(+rate)+'%':''),vat?'НДС 5%':''].filter(Boolean).join(' + ');
+function stats(p){let cash=0,bank=0;(p.expenses||[]).forEach(x=>{if(x.type==='bank')bank+=expTotal(x);else cash+=expTotal(x)});return{cash,bank,all:cash+bank}}
+function taxRows(d,row){const rate=num(String(d.rate??'').replace(',','.'))||0;
+  const rates=[...new Set([0,6,10,12,15,...Object.values(P).flatMap(q=>[...(q.incomes||[]),...(q.expenses||[])]).map(x=>+x.rate||0)])].sort((a,b)=>a-b);
+  return row('Налог, %',`<input data-f="rate" inputmode="decimal" value="${esc(d.rate)}" placeholder="0">`)+
+   `<div class="chips wrap">${rates.map(r=>`<button class="chip ${rate===r&&String(d.rate??'')!==''?'on':''}" data-pick="rate" data-v="${r}">${r}%</button>`).join('')}<button class="chip ${d.vat?'on':''}" data-act="vat">${d.vat?'✓ ':''}+ НДС 5%</button></div>`}
 function evalExpr(s){ if(!s)return 0; const t=s.replace(/,/g,'.').match(/(\d*\.?\d+|\d+\.|[+\-×÷])/g)||[];
   const nums=[],ops=[];
   for(const tok of t){ if(/[+\-×÷]/.test(tok)){ops.push(tok)} else nums.push(parseFloat(tok)) }
@@ -245,14 +253,14 @@ function evalExpr(s){ if(!s)return 0; const t=s.replace(/,/g,'.').match(/(\d*\.?
   return Math.round(a.reduce((s,v,i)=>i?(o[i-1]==='+'?s+v:s-v):v,0)*100)/100 }
 const posName=(p,r)=>{const x=POS[r];if(!x)return'Позиция не найдена';return (p&&p.rowNames&&p.rowNames[r])||x.n||'Свободная строка'};
 const renamed=(p,r)=>!!(p&&p.rowNames&&p.rowNames[r]&&POS[r]&&POS[r].n&&p.rowNames[r]!==POS[r].n);
-const incGross=x=>(+x.net||0)/(1-(+x.rate||0)/100);
+const incGross=x=>gross(x.net,x.rate,x.vat);
 function incStats(p){let net=0,gr=0;(p.incomes||[]).forEach(x=>{net+=+x.net||0;gr+=incGross(x)});return{net,gr}}
 const posSec=r=>POS[r]?SECS[POS[r].s]:'';
 const isFree=r=>POS[r]&&!POS[r].n;
 function recentRows(p){const seen=new Set(),out=[];
   const mine=[...(p.expenses||[])].sort((a,b)=>(b.t||0)-(a.t||0)),other=Object.values(P).filter(q=>q!==p).flatMap(q=>q.expenses||[]).sort((a,b)=>(b.t||0)-(a.t||0));
   [...mine,...other].forEach(x=>{if(POS[x.row]&&!seen.has(x.row)&&(!isFree(x.row)||p.rowNames?.[x.row])){seen.add(x.row);out.push(x.row)}});return out}
-function rowSums(p){const m={};(p.expenses||[]).forEach(x=>{const g=m[x.row]=m[x.row]||{cash:0,bank:0,n:0,com:0};g[x.type==='bank'?'bank':'cash']+=+x.amount||0;g.n++;if(x.comment)g.com++});return m}
+function rowSums(p){const m={};(p.expenses||[]).forEach(x=>{const g=m[x.row]=m[x.row]||{cash:0,bank:0,n:0,com:0};g[x.type==='bank'?'bank':'cash']+=expTotal(x);g.n++;if(x.comment)g.com++});return m}
 
 /* ---------- экраны ---------- */
 function render(){
@@ -292,7 +300,7 @@ function renderProject(p){
     const items=[...(p.expenses||[])].sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b.t||0)-(a.t||0));
     const groups={};items.forEach(x=>(groups[x.date]=groups[x.date]||[]).push(x));
     list=items.length?Object.keys(groups).map(d=>`<h2>${esc(dayName(d))}</h2><div class="list">${groups[d].map(x=>{const tp=x.type==='bank'?'bank':'cash';
-      return `<button class="item" data-edit="${esc(x.id)}"><div class="t"><div>${esc(posName(p,x.row))}</div><div class="small muted"><span class="tag ${tp}">${tp==='bank'?'Перечислено':'Выдано'}</span>${esc([x.comment,posSec(x.row)].filter(Boolean).join(' · '))}</div></div><div class="a ${tp}">${money(x.amount)}</div></button>`}).join('')}</div>`).join('')
+      return `<button class="item" data-edit="${esc(x.id)}"><div class="t"><div>${esc(posName(p,x.row))}</div><div class="small muted"><span class="tag ${tp}">${tp==='bank'?'Перечислено':'Выдано'}</span>${esc([taxText(x.rate,x.vat)?money(x.amount)+' + '+taxText(x.rate,x.vat):'',x.comment,posSec(x.row)].filter(Boolean).join(' · '))}</div></div><div class="a ${tp}">${money(expTotal(x))}</div></button>`}).join('')}</div>`).join('')
       :`<div class="empty">Записей пока нет. Нажмите «Добавить расход».</div>`;
   }
   shell(p.name,`<button class="ib" data-act="home" aria-label="Назад">‹</button>`,`<button class="ib" data-act="editp" aria-label="Настройки проекта">⋯</button>`,seg+kpis+list,
@@ -301,26 +309,24 @@ function renderProject(p){
 function renderInc(p,seg){
   const st=incStats(p),L=[...(p.incomes||[])].sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b.t||0)-(a.t||0)),groups=incomeGroups(p),over=groups.length>INC_SLOTS;
   const body=seg+`<div class="kpis"><div class="kpi"><span>Без налога</span><b style="color:var(--ok)">${money(st.net)}</b></div><div class="kpi"><span>С налогом</span><b>${money(st.gr)}</b></div><div class="kpi"><span>Мест в смете</span><b style="color:${over?'var(--bad)':'inherit'}">${groups.length} из ${INC_SLOTS}</b></div></div>
-   <p class="hint">В смете блок «Получено»: источник → B, сумма без налога → C, налог → D («с налогом 10%»), сумма с налогом считается формулой в E. Приходы с одинаковым источником и налогом складываются.</p>
+   <p class="hint">В смете блок «Получено»: источник → B, сумма без налога → C, налог → D («с налогом 10%»), сумма с налогом считается формулой в E (с НДС 5% — ещё ×1,05). Приходы с одинаковым источником и налогом складываются.</p>
    ${over?`<p class="hint" style="color:var(--bad)">В шаблоне только ${INC_SLOTS} мест для прихода. Сейчас источников ${groups.length}, лишние не попадут в выгрузку — объедините их.</p>`:''}
-   ${L.length?`<div class="list">${L.map(x=>`<button class="item" data-edit="${esc(x.id)}"><div class="t"><div>${esc(x.source||'Без источника')}</div><div class="small muted">${esc([dayName(x.date),'налог '+(+x.rate||0)+'%','с налогом '+money(incGross(x))].join(' · '))}</div></div><div class="a" style="color:var(--ok)">+${money(x.net)}</div></button>`).join('')}</div>`:`<div class="empty">Приходов пока нет.</div>`}`;
+   ${L.length?`<div class="list">${L.map(x=>`<button class="item" data-edit="${esc(x.id)}"><div class="t"><div>${esc(x.source||'Без источника')}</div><div class="small muted">${esc([dayName(x.date),taxText(x.rate,x.vat)||'без налога','с налогом '+money(incGross(x))].join(' · '))}</div></div><div class="a" style="color:var(--ok)">+${money(x.net)}</div></button>`).join('')}</div>`:`<div class="empty">Приходов пока нет.</div>`}`;
   shell(p.name,`<button class="ib" data-act="home" aria-label="Назад">‹</button>`,`<button class="ib" data-act="editp" aria-label="Настройки проекта">⋯</button>`,body,
    `<div class="bar"><div class="in"><button class="save inc" data-act="newinc">Добавить приход</button></div></div>`);
 }
 function renderIncEntry(p){
-  const d=view.draft, amt=evalExpr(d.expr), hasOp=/[+\-×÷]/.test(d.expr), rate=num(String(d.rate).replace(',','.'))||0;
+  const d=view.draft, amt=evalExpr(d.expr), hasOp=/[+\-×÷]/.test(d.expr), rate=num(String(d.rate).replace(',','.'))||0, g=gross(amt,rate,d.vat);
   const row=(lab,inner)=>`<div class="row"><label>${lab}</label>${inner}</div>`;
   const srcs=[...new Set(Object.values(P).flatMap(q=>q.incomes||[]).sort((a,b)=>(b.t||0)-(a.t||0)).map(x=>(x.source||'').trim()).filter(Boolean))].filter(t=>!d.source||t.toLowerCase().includes(d.source.toLowerCase())&&t!==d.source).slice(0,10);
-  const rates=[...new Set([0,6,10,12,15,...Object.values(P).flatMap(q=>q.incomes||[]).map(x=>+x.rate||0)])].sort((a,b)=>a-b);
   const body=`<div class="big inc" data-act="pad">+${money(amt).replace(' ₽','')} ₽</div>
-   <div class="expr">${hasOp?esc(d.expr):(amt?'без налога · с налогом '+money(amt/(1-rate/100)):'сумма без налога')}</div>
+   <div class="expr">${hasOp?esc(d.expr):(amt?'без налога · с налогом '+money(g):'сумма без налога')}</div>
    <div class="rows">
    ${row('Источник',`<input data-f="source" value="${esc(d.source)}" placeholder="Откуда пришли деньги" autocomplete="off">`)}${view.focus==='source'&&srcs.length?`<div class="chips">${srcs.map(t=>`<button class="chip" data-pick="source" data-v="${esc(t)}">${esc(t)}</button>`).join('')}</div>`:''}
-   ${row('Налог, %',`<input data-f="rate" inputmode="decimal" value="${esc(d.rate)}" placeholder="0">`)}
-   <div class="chips">${rates.map(r=>`<button class="chip ${rate===r&&String(d.rate)!==''?'on':''}" data-pick="rate" data-v="${r}">${r}%</button>`).join('')}</div>
+   ${taxRows(d,row)}
    ${row('Дата',`<span class="val set">${esc(dayName(d.date))}</span><span class="chev">›</span><input type="date" data-f="date" value="${esc(d.date)}">`)}
    </div>
-   ${amt?`<p class="small muted" style="margin:8px 4px">С налогом: ${money(amt)} / (1 − ${rate}%) = <b style="color:var(--ink)">${money(amt/(1-rate/100))}</b></p>`:''}
+   ${amt?`<p class="small muted" style="margin:8px 4px">С налогом: ${money(amt)} / (1 − ${rate}%)${d.vat?' × 1,05':''} = <b style="color:var(--ink)">${money(g)}</b></p>`:''}
    ${d.id?`<div class="btns" style="margin-top:16px"><button class="btn danger wide" data-act="delentry">Удалить запись</button></div>`:''}
    ${view.showPad?`<div style="height:300px"></div>`:''}`;
   const padHtml=view.showPad?`<div class="pad">${['7','8','9','÷','4','5','6','×','1','2','3','−',',','0','⌫','+'].map(k=>`<button data-k="${k}" class="${'÷×−+'.includes(k)?'op':''}" aria-label="${k==='⌫'?'Стереть':k}">${k}</button>`).join('')}</div>`:'';
@@ -342,16 +348,18 @@ function renderEditProject(p){
 }
 function renderEntry(p){
   if(view.draft.kind==='inc') return renderIncEntry(p);
-  const d=view.draft, amt=evalExpr(d.expr), tp=d.type==='bank'?'bank':'cash';
+  const d=view.draft, amt=evalExpr(d.expr), tp=d.type==='bank'?'bank':'cash', rate=num(String(d.rate??'').replace(',','.'))||0, g=gross(amt,rate,d.vat);
   const hasOp=/[+\-×÷]/.test(d.expr);
   const row=(lab,inner)=>`<div class="row"><label>${lab}</label>${inner}</div>`;
   const posVal=d.row?`<span class="val pos set" data-act="pos">${esc(posName(p,d.row))}<span class="sub">${esc(posSec(d.row))} · стр. ${d.row}${renamed(p,d.row)?' · переименована':''}</span></span>`:`<span class="val pos" data-act="pos">Выбрать в смете</span>`;
   const body=`<div class="big ${tp==='bank'?'bank':''}" data-act="pad">${money(amt).replace(' ₽','')} ₽</div>
-   <div class="expr">${hasOp?esc(d.expr):''}</div>
+   <div class="expr">${hasOp?esc(d.expr):(amt&&(rate||d.vat)?'в смету пойдёт '+money(g):'')}</div>
    <div class="seg two type" role="tablist" style="margin-top:8px"><button class="cash ${tp==='cash'?'on':''}" data-type="cash" role="tab">Выдано</button><button class="bank ${tp==='bank'?'on':''}" data-type="bank" role="tab">Перечислено без НДС</button></div>
    <div class="rows">
    ${row('Позиция',posVal+'<span class="chev">›</span>')}
    ${d.row?`<div style="display:flex;justify-content:flex-end;padding:6px 0"><button class="pill" data-act="rename"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg><span>Название строки в смете</span></button></div>`:''}
+   ${taxRows(d,row)}
+   ${amt&&(rate||d.vat)?`<p class="small muted" style="margin:8px 0">В смету: ${money(amt)} / (1 − ${rate}%)${d.vat?' × 1,05':''} = <b style="color:var(--ink)">${money(g)}</b></p>`:''}
    ${row('Дата',`<span class="val set">${esc(dayName(d.date))}</span><span class="chev">›</span><input type="date" data-f="date" value="${esc(d.date)}">`)}
    ${row('Комментарий',`<input data-f="comment" value="${esc(d.comment)}" placeholder="Попадёт в столбец K">`)}
    </div>
@@ -390,18 +398,20 @@ function sheetHtml(){
 
 /* ---------- действия ---------- */
 function openDraft(x,row,kind){
-  if(kind==='inc'||(x&&x.source!==undefined&&x.net!==undefined)){view.draft=x?{...x,kind:'inc',expr:String(x.net??'').replace('.',','),rate:x.rate??''}:{kind:'inc',expr:'',source:'',rate:localStorage.getItem('kt.rate')??'',date:today()};view.showPad=!x;view.focus=null;render();window.scrollTo(0,0);return}
-  view.draft=x?{...x,expr:String(x.amount??'').replace('.',',')}:{expr:'',row:row||null,type:localStorage.getItem(LS_TYPE)==='bank'?'bank':'cash',date:today(),comment:''};
+  if(kind==='inc'||(x&&x.source!==undefined&&x.net!==undefined)){view.draft=x?{...x,kind:'inc',expr:String(x.net??'').replace('.',','),rate:x.rate??''}:{kind:'inc',expr:'',source:'',rate:localStorage.getItem('kt.rate')??'',vat:localStorage.getItem('kt.vat')==='1',date:today()};view.showPad=!x;view.focus=null;render();window.scrollTo(0,0);return}
+  view.draft=x?{...x,expr:String(x.amount??'').replace('.',',')}:{expr:'',rate:'',vat:false,row:row||null,type:localStorage.getItem(LS_TYPE)==='bank'?'bank':'cash',date:today(),comment:''};
+  if(!x&&row)prefillTax(P[view.pid],row);
   view.showPad=!x; view.focus=null; render(); window.scrollTo(0,0)}
 function saveEntry(){
   const p=P[view.pid],d=view.draft,amt=evalExpr(d.expr),t=Date.now();
   if(!(amt>0)){toast('Введите сумму');return}
   if(d.kind==='inc'){const rate=num(String(d.rate).replace(',','.'))||0;if(rate>=100){toast('Налог должен быть меньше 100%');return}
-    const x={id:d.id||uid(),source:(d.source||'').trim(),net:amt,rate,date:d.date||today(),t:d.t||t};
-    p.incomes=(p.incomes||[]).filter(i=>i.id!==x.id).concat(x);try{localStorage.setItem('kt.rate',String(rate))}catch(e){}
+    const x={id:d.id||uid(),source:(d.source||'').trim(),net:amt,rate,vat:!!d.vat,date:d.date||today(),t:d.t||t};
+    p.incomes=(p.incomes||[]).filter(i=>i.id!==x.id).concat(x);try{localStorage.setItem('kt.rate',String(rate));localStorage.setItem('kt.vat',x.vat?'1':'0')}catch(e){}
     save(p.id);view.draft=null;render();toast(incomeGroups(p).length>INC_SLOTS?'Сохранено. Источников больше '+INC_SLOTS+' — лишние не попадут в смету':'Сохранено');return}
   if(!d.row){view.sheet='pos';view.q='';render();setTimeout(()=>document.getElementById('pos-q')?.focus(),60);return}
-  const x={id:d.id||uid(),row:d.row,type:d.type==='bank'?'bank':'cash',amount:amt,date:d.date||today(),comment:(d.comment||'').trim(),t:d.t||t};
+  const rate=num(String(d.rate??'').replace(',','.'))||0;if(rate>=100){toast('Налог должен быть меньше 100%');return}
+  const x={id:d.id||uid(),row:d.row,type:d.type==='bank'?'bank':'cash',amount:amt,rate,vat:!!d.vat,date:d.date||today(),comment:(d.comment||'').trim(),t:d.t||t};
   p.expenses=(p.expenses||[]).filter(i=>i.id!==x.id).concat(x);
   try{localStorage.setItem(LS_TYPE,x.type)}catch(e){}
   save(p.id); view.draft=null; render(); toast('Сохранено');
@@ -416,7 +426,8 @@ async function exportXlsx(p){
 }
 function pickRow(r){const p=P[view.pid];
   if(isFree(r)){view.rowPick=r;view.sheet='rowname';render();setTimeout(()=>{const el=document.getElementById('rn-name');if(el){el.focus();el.select()}},60);return}
-  view.draft.row=r;view.sheet=null;view.q='';render()}
+  view.draft.row=r;prefillTax(p,r);view.sheet=null;view.q='';render()}
+function prefillTax(p,r){const d=view.draft;if(d.id||String(d.rate??'')!==''||d.vat)return;const prev=(p.expenses||[]).filter(x=>x.row===r).sort((a,b)=>(b.t||0)-(a.t||0))[0];if(prev&&(prev.rate||prev.vat)){d.rate=prev.rate||'';d.vat=!!prev.vat}}
 $app.addEventListener('click',e=>{
   const t=e.target.closest('[data-act],[data-open],[data-edit],[data-k],[data-pos],[data-type],[data-addpos],[data-pick]');if(!t)return;
   if(t.classList.contains('sheet')&&e.target!==t)return;
@@ -466,6 +477,7 @@ $app.addEventListener('click',e=>{
     case'cancel':view.draft=null;render();break;
     case'pad':view.showPad=true;view.focus=null;document.activeElement?.blur();render();break;
     case'saveentry':saveEntry();break;
+    case'vat':view.draft.vat=!view.draft.vat;render();break;
   }
 });
 $app.addEventListener('focusin',e=>{const f=e.target.dataset?.f;if(!f||!view.draft||f==='date')return;

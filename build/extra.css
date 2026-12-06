@@ -20,3 +20,4 @@
 .sums{text-align:right;white-space:nowrap;font-size:15px;line-height:1.3}
 .hint{font-size:13px;color:var(--mute);margin:0 4px 10px}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+.chips.wrap{flex-wrap:wrap;overflow:visible}

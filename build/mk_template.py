@@ -12,7 +12,7 @@ for n in z.namelist():
     if n == 'xl/workbook.xml': s = s.replace('<calcPr calcId="191028"/>', '<calcPr calcId="191028" fullCalcOnLoad="1"/>')
     parts[n] = s
 import os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import tpl_edit
-tpl_edit.apply(parts)
+META = tpl_edit.apply(parts)
 assert 'calcChain' not in parts['[Content_Types].xml'] and 'calcChain' not in parts['xl/_rels/workbook.xml.rels'] and 'fullCalcOnLoad' in parts['xl/workbook.xml']
 ws = openpyxl.load_workbook(src).active
 def green(r):
@@ -36,6 +36,6 @@ for i, s in enumerate(secs):
     for r in s['rows']:
         b = ws[f'B{r}'].value
         pos.append({'r': r, 'n': (b.strip() if isinstance(b, str) else '') , 's': i})
-json.dump({'parts': parts, 'bins': bins, 'sections': [s['n'] for s in secs], 'positions': pos}, open(out, 'w'), ensure_ascii=False, separators=(',', ':'))
+json.dump({'parts': parts, 'bins': bins, 'meta': META, 'sections': [s['n'] for s in secs], 'positions': pos}, open(out, 'w'), ensure_ascii=False, separators=(',', ':'))
 print(len(secs), [ (s['n'], s['rows'][0], s['rows'][-1], len(s['rows'])) for s in secs])
 print('free', [p['r'] for p in pos if not p['n']])
