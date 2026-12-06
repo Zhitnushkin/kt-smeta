@@ -2,7 +2,7 @@ const fs=require('fs');global.window=undefined;
 const JSZip=require('../app/jszip.min.js');
 const {buildReport,fillSheet}=require('../app/xlsx-export.js');
 const tpl=JSON.parse(fs.readFileSync('../app/template.json','utf8'));
-const p={name:'Тест',head:{client:'Клиент А',title:'Ролик',date:'06.12.2026',director:'Житнушкин'},rowNames:{181:'Своя позиция',160:'Такси (переименовано)'},incomes:[{source:'ООО Ромашка',net:1000000,rate:10,date:'2026-12-01',t:1},{source:'ИП Иванов',net:500000,rate:6,date:'2026-12-02',t:2},{source:'ООО Ромашка',net:200000,rate:10,date:'2026-12-03',t:3},{source:'Наличные',net:50000,rate:0,date:'2026-12-03',t:4}],expenses:[
+const p={name:'Тест',head:{client:'Клиент А',title:'Ролик',date:'06.12.2026',director:'Режиссёр'},rowNames:{181:'Своя позиция',160:'Такси (переименовано)'},incomes:[{source:'ООО Ромашка',net:1000000,rate:10,date:'2026-12-01',t:1},{source:'ИП Иванов',net:500000,rate:6,date:'2026-12-02',t:2},{source:'ООО Ромашка',net:200000,rate:10,date:'2026-12-03',t:3},{source:'Наличные',net:50000,rate:0,date:'2026-12-03',t:4}],expenses:[
  {row:14,type:'cash',amount:10000,comment:'аванс',date:'2026-12-01',t:1},
  {row:14,type:'cash',amount:2500.5,comment:'доплата',date:'2026-12-02',t:2},
  {row:14,type:'bank',amount:50000,date:'2026-12-02',t:3},
