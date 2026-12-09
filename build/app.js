@@ -93,7 +93,7 @@ function renderHome(){
 }
 function renderProject(p){
   const s=stats(p),rest=incStats(p).net-s.cash;
-  const kpis=`<div class="kpis"><div class="kpi"><span>Выдано</span><b style="color:var(--acc)">${money(s.cash)}</b></div><div class="kpi"><span>Перечислено без НДС</span><b class="a bank">${money(s.bank)}</b></div><div class="kpi"><span>Всего</span><b>${money(s.all)}</b></div><div class="kpi"><span>Остаток (получено − выдано)</span><b style="color:${rest<0?'var(--bad)':'var(--ok)'}">${money(rest)}</b></div></div>`;
+  const kpis=`<div class="kpis"><div class="kpi"><span>Выдано</span><b style="color:var(--acc)">${money(s.cash)}</b></div><div class="kpi"><span>Перечислено без НДС</span><b class="a bank">${money(s.bank)}</b></div><div class="kpi"><span>Всего</span><b>${money(s.all)}</b></div><div class="kpi"><span>Остаток</span><b style="color:${rest<0?'var(--bad)':'var(--ok)'}">${money(rest)}</b></div></div>`;
   const seg=`<div class="seg" role="tablist"><button class="${view.tab!=='pos'&&view.tab!=='inc'?'on':''}" data-act="tablog" role="tab">По дням</button><button class="${view.tab==='pos'?'on':''}" data-act="tabpos" role="tab">По статьям</button><button class="${view.tab==='inc'?'on':''}" data-act="tabinc" role="tab">Приход</button></div>`;
   let list='';
   if(view.tab==='inc') return renderInc(p,seg);

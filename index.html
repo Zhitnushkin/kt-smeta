@@ -186,6 +186,10 @@ h2{text-transform:none;letter-spacing:0}
 .hint{font-size:13px;color:var(--mute);margin:0 4px 10px}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
 .chips.wrap{flex-wrap:wrap;overflow:visible}
+/* итоги всегда списком (как на телефоне), на любой ширине */
+.kpis{grid-template-columns:1fr;gap:0;background:var(--glass);border:1px solid var(--stroke);border-radius:24px;padding:4px 14px;box-shadow:var(--sh),inset 0 1px 0 var(--hi)}
+.kpi{display:flex;justify-content:space-between;align-items:baseline;padding:9px 0;border-radius:0;background:none;border:0;border-bottom:1px solid var(--line);box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+.kpi:last-child{border-bottom:0}.kpi span{font-size:16px}.kpi b{font-size:18px}
 </style>
 </head>
 <body>
@@ -288,7 +292,7 @@ function renderHome(){
 }
 function renderProject(p){
   const s=stats(p),rest=incStats(p).net-s.cash;
-  const kpis=`<div class="kpis"><div class="kpi"><span>Выдано</span><b style="color:var(--acc)">${money(s.cash)}</b></div><div class="kpi"><span>Перечислено без НДС</span><b class="a bank">${money(s.bank)}</b></div><div class="kpi"><span>Всего</span><b>${money(s.all)}</b></div><div class="kpi"><span>Остаток (получено − выдано)</span><b style="color:${rest<0?'var(--bad)':'var(--ok)'}">${money(rest)}</b></div></div>`;
+  const kpis=`<div class="kpis"><div class="kpi"><span>Выдано</span><b style="color:var(--acc)">${money(s.cash)}</b></div><div class="kpi"><span>Перечислено без НДС</span><b class="a bank">${money(s.bank)}</b></div><div class="kpi"><span>Всего</span><b>${money(s.all)}</b></div><div class="kpi"><span>Остаток</span><b style="color:${rest<0?'var(--bad)':'var(--ok)'}">${money(rest)}</b></div></div>`;
   const seg=`<div class="seg" role="tablist"><button class="${view.tab!=='pos'&&view.tab!=='inc'?'on':''}" data-act="tablog" role="tab">По дням</button><button class="${view.tab==='pos'?'on':''}" data-act="tabpos" role="tab">По статьям</button><button class="${view.tab==='inc'?'on':''}" data-act="tabinc" role="tab">Приход</button></div>`;
   let list='';
   if(view.tab==='inc') return renderInc(p,seg);
