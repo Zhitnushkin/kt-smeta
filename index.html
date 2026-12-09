@@ -220,9 +220,10 @@ const view={name:'home',pid:null,draft:null,sheet:null,showPad:true,arch:false,t
 function persistLocal(){try{localStorage.setItem(LS,JSON.stringify(P));localStorage.setItem(LS_CHG,Date.now())}catch(e){toast('Не удалось сохранить: память браузера заполнена')}}
 function save(id){P[id].upd=Date.now();persistLocal()}
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
-async function shareFile(name,blob,type){
+const isDesktop=()=>matchMedia('(pointer:fine)').matches&&!/iPhone|iPad|Android/i.test(navigator.userAgent);
+async function shareFile(name,blob,type,mode){
   const file=new File([blob],name,{type});
-  if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title:name})}catch(e){if(e.name!=='AbortError')throw e;return false}return true}
+  if(mode!=='download'&&navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title:name})}catch(e){if(e.name!=='AbortError')throw e;return false}return true}
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000);return true;
 }
 /* ---------- резервная копия ---------- */
@@ -347,7 +348,7 @@ function renderEditProject(p){
     <h2>Шапка сметы (необязательно)</h2>
     <div class="grid2">${HEAD.map(([k,en,rus])=>`<label class="field"><span>${esc(en)} · ${esc(rus)}</span><input data-h="${k}" value="${esc(h[k]||'')}" autocomplete="off"></label>`).join('')}</div>
     <div class="btns"><button class="btn main wide" data-act="savep">${isNew?'Создать':'Сохранить'}</button>
-    ${isNew?'':`<button class="btn xl wide" data-act="export">Выгрузить в Excel</button><button class="btn" data-act="archp">${p.archived?'Вернуть из архива':'В архив'}</button><button class="btn danger" data-act="delp">Удалить проект</button>`}</div>
+    ${isNew?'':`<button class="btn xl" data-act="export">${isDesktop()?'Скачать Excel':'Выгрузить в Excel'}</button><button class="btn xl" data-act="exportalt">${isDesktop()?'Отправить…':'Скачать файл'}</button><button class="btn" data-act="archp">${p.archived?'Вернуть из архива':'В архив'}</button><button class="btn danger" data-act="delp">Удалить проект</button>`}</div>
     ${isNew?'':'<p class="note">В смету попадут только зелёные столбцы E «Выдано» и F «Перечислено без НДС», комментарии — в столбец K. Остальные ячейки и все формулы шаблона остаются как есть.</p>'}`);
   if(isNew) setTimeout(()=>document.getElementById('f-name')?.focus(),50);
 }
@@ -421,12 +422,13 @@ function saveEntry(){
   try{localStorage.setItem(LS_TYPE,x.type)}catch(e){}
   save(p.id); view.draft=null; render(); toast('Сохранено');
 }
-async function exportXlsx(p){
+async function exportXlsx(p,mode){
   try{
     toast('Готовлю Excel…');
     const bytes=await buildReport(TPL,p,JSZip);
     const name=`Смета ${p.name.replace(/[\\/:*?"<>|]/g,' ').trim()} ${ru(today())}.xlsx`;
-    await shareFile(name,new Blob([bytes]),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    await shareFile(name,new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',mode||(isDesktop()?'download':'share'));
+    if((mode||(isDesktop()?'download':'share'))==='download')toast('Файл сохранён в «Загрузки»');
   }catch(e){ toast('Не получилось выгрузить: '+(e&&(e.message||e.code)||'ошибка')) }
 }
 function pickRow(r){const p=P[view.pid];
@@ -475,6 +477,7 @@ $app.addEventListener('click',e=>{
     case'rnreset':{delete p.rowNames[view.rowPick];save(p.id);view.sheet=null;render();break}
     case'pos':view.sheet='pos';view.q='';document.activeElement?.blur();render();{const cur=document.querySelector('#pos-list .item.cur');if(cur)cur.scrollIntoView({block:'center'})}break;
     case'export':exportXlsx(p);break;
+    case'exportalt':exportXlsx(p,isDesktop()?'share':'download');break;
     case'backup':doBackup();break;
     case'bkfirst':BK.seen=1;bkSave();view.sheet=null;render();doBackup();break;
     case'bkok':BK.seen=1;bkSave();view.sheet=null;render();break;
