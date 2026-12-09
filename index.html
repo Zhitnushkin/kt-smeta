@@ -277,8 +277,8 @@ function shell(title,left,right,body,bar=''){
 function renderHome(){
   const list=Object.values(P).sort((a,b)=>(b.upd||0)-(a.upd||0));
   const act=list.filter(p=>!p.archived),arch=list.filter(p=>p.archived);
-  // остаток наличных, как в смете: приход без налога (C257) − выдано (без «перечислено»)
-  const card=p=>{const s=stats(p),inc=incStats(p).net,rest=inc-s.cash;return `<button class="item" data-open="${esc(p.id)}"><div class="t"><div>${esc(p.name)}</div><div class="small muted">Приход ${money(inc)} · Выдано ${money(s.cash)}${s.bank?' · Перечислено '+money(s.bank):''}</div></div><div class="a" style="text-align:right"><div class="small muted" style="font-weight:400">${rest<0?'Перерасход':'Остаток нал.'}</div><span style="color:${rest<0?'var(--bad)':'var(--ok)'}">${money(Math.abs(rest))}</span></div></button>`};
+  // остаток наличных, как в смете: получено (без налога) − выдано наличными; безнал не учитывается
+  const card=p=>{const s=stats(p),rest=incStats(p).net-s.cash;return `<button class="item" data-open="${esc(p.id)}"><div class="t"><div>${esc(p.name)}</div><div class="small muted">Выдано ${money(s.cash)} · Перечислено ${money(s.bank)}${(p.incomes||[]).length?' · Приход '+money(incStats(p).net):''}</div><div class="small" style="color:${rest<0?'var(--bad)':'var(--ok)'};font-weight:600">Остаток ${money(rest)}</div></div><div class="a">${money(s.all)}</div></button>`};
   shell('Проекты','',`<button class="ib" data-act="newp" aria-label="Новый проект">＋</button>`,
    `<p class="hint" style="text-align:center">Расходы директора → смета «Коровин и Тихомиров»</p>`+
    (act.length?`<div class="list">${act.map(card).join('')}</div>`:`<div class="empty">Проектов пока нет.<br>Создайте первый — например, по названию ролика.</div>`)+
@@ -287,8 +287,8 @@ function renderHome(){
    `<div class="btns"><button class="btn" data-act="backup">Резервная копия</button><button class="btn" data-act="restore">Восстановить</button></div><input type="file" id="restore" accept=".json,application/json" hidden><p class="note">Работает без интернета. Данные хранятся на этом телефоне. Резервная копия: ${agoText(BK.at)}.</p>`);
 }
 function renderProject(p){
-  const s=stats(p);
-  const kpis=`<div class="kpis"><div class="kpi"><span>Выдано</span><b style="color:var(--acc)">${money(s.cash)}</b></div><div class="kpi"><span>Перечислено без НДС</span><b class="a bank">${money(s.bank)}</b></div><div class="kpi"><span>Всего</span><b>${money(s.all)}</b></div></div>`;
+  const s=stats(p),rest=incStats(p).net-s.cash;
+  const kpis=`<div class="kpis"><div class="kpi"><span>Выдано</span><b style="color:var(--acc)">${money(s.cash)}</b></div><div class="kpi"><span>Перечислено без НДС</span><b class="a bank">${money(s.bank)}</b></div><div class="kpi"><span>Всего</span><b>${money(s.all)}</b></div><div class="kpi"><span>Остаток (получено − выдано)</span><b style="color:${rest<0?'var(--bad)':'var(--ok)'}">${money(rest)}</b></div></div>`;
   const seg=`<div class="seg" role="tablist"><button class="${view.tab!=='pos'&&view.tab!=='inc'?'on':''}" data-act="tablog" role="tab">По дням</button><button class="${view.tab==='pos'?'on':''}" data-act="tabpos" role="tab">По статьям</button><button class="${view.tab==='inc'?'on':''}" data-act="tabinc" role="tab">Приход</button></div>`;
   let list='';
   if(view.tab==='inc') return renderInc(p,seg);
