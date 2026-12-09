@@ -277,7 +277,8 @@ function shell(title,left,right,body,bar=''){
 function renderHome(){
   const list=Object.values(P).sort((a,b)=>(b.upd||0)-(a.upd||0));
   const act=list.filter(p=>!p.archived),arch=list.filter(p=>p.archived);
-  const card=p=>{const s=stats(p);return `<button class="item" data-open="${esc(p.id)}"><div class="t"><div>${esc(p.name)}</div><div class="small muted">Выдано ${money(s.cash)} · Перечислено ${money(s.bank)}${(p.incomes||[]).length?' · Приход '+money(incStats(p).net):''}</div></div><div class="a">${money(s.all)}</div></button>`};
+  // остаток наличных, как в смете: приход без налога (C257) − выдано (без «перечислено»)
+  const card=p=>{const s=stats(p),inc=incStats(p).net,rest=inc-s.cash;return `<button class="item" data-open="${esc(p.id)}"><div class="t"><div>${esc(p.name)}</div><div class="small muted">Приход ${money(inc)} · Выдано ${money(s.cash)}${s.bank?' · Перечислено '+money(s.bank):''}</div></div><div class="a" style="text-align:right"><div class="small muted" style="font-weight:400">${rest<0?'Перерасход':'Остаток нал.'}</div><span style="color:${rest<0?'var(--bad)':'var(--ok)'}">${money(Math.abs(rest))}</span></div></button>`};
   shell('Проекты','',`<button class="ib" data-act="newp" aria-label="Новый проект">＋</button>`,
    `<p class="hint" style="text-align:center">Расходы директора → смета «Коровин и Тихомиров»</p>`+
    (act.length?`<div class="list">${act.map(card).join('')}</div>`:`<div class="empty">Проектов пока нет.<br>Создайте первый — например, по названию ролика.</div>`)+

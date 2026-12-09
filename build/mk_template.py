@@ -35,6 +35,7 @@ pos = []
 for i, s in enumerate(secs):
     for r in s['rows']:
         b = ws[f'B{r}'].value
+        if f'B{r}' in tpl_edit.CLEAR_B: b = ''
         pos.append({'r': r, 'n': (b.strip() if isinstance(b, str) else '') , 's': i})
 json.dump({'parts': parts, 'bins': bins, 'meta': META, 'sections': [s['n'] for s in secs], 'positions': pos}, open(out, 'w'), ensure_ascii=False, separators=(',', ':'))
 print(len(secs), [ (s['n'], s['rows'][0], s['rows'][-1], len(s['rows'])) for s in secs])

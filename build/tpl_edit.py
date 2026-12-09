@@ -4,6 +4,7 @@
   D = налог % (формат «с налогом 10%»), E = сумма с налогом =IF(C="";"";C/(1-D))."""
 import re
 
+CLEAR_B = ['B184']
 INC_NAME_ROWS = [241, 244, 247, 250, 253]
 INC_ROWS = [r + 1 for r in INC_NAME_ROWS]
 
@@ -69,6 +70,10 @@ def apply(parts):
     sh = re.sub(r'<c r="(K\d+)"(?: s="(\d+)")?[^>]*?(?:/>|>.*?</c>)', fix_k, sh, flags=re.S)
     sh = re.sub(r'(<col min="11" max="11"[^>]*?style=")(\d+)"', lambda m: m.group(1) + str(big_xf(m.group(2))) + '"', sh)
 
+    # столбец L: убрать подписи (была только «Сумма включая НДС 5%» в L73); имя «Матео» в B184 — строка становится свободной
+    sh = re.sub(r'<c r="(L\d+)"((?: \w+="[^"]*")*)>(.*?)</c>', lambda m: '<c r="%s"%s/>' % (m.group(1), (re.search(r' s="\d+"', m.group(2)) or [''])[0] if re.search(r' s="\d+"', m.group(2)) else ''), sh, flags=re.S)
+    for ref in CLEAR_B:
+        sh = set_cell(sh, ref, '<c r="%s" s="%s"/>' % (ref, get_s(sh, ref)))
     # Получено
     pct_id = 165
     # процент — встроенный формат 9 («12%»): свои форматы с текстом iPhone-просмотр показывает как «0 %»

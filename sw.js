@@ -1,4 +1,4 @@
-const PREFIX='kt-',V=PREFIX+'v4';
+const PREFIX='kt-',V=PREFIX+'v5';
 const FILES=['./','index.html','xlsx-export.js','jszip.min.js','template.json','manifest.webmanifest','icon-180.png','icon-192.png','icon-512.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting()))});
 // Удаляем только свои старые кэши (kt-*), чужие не трогаем.
