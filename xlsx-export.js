@@ -195,7 +195,10 @@
       const r = INC_ROWS[i];
       setCell(sh, 'B' + (r - 1), { s: g.source });
       setCell(sh, 'C' + r, amounts(g.list));
-      setCell(sh, 'D' + r, { n: g.rate / 100, st: g.vat && tpl.meta ? tpl.meta.incVat[r] : undefined });
+      setCell(sh, 'D' + r, { n: g.rate / 100 });
+      const ls = tpl.meta && tpl.meta.incLabelStyle;
+      setCell(sh, 'D' + (r - 1), { s: g.vat ? 'налог + НДС 5%' : 'налог', st: ls });
+      setCell(sh, 'E' + (r - 1), { s: 'с налогом', st: ls });
       if (g.vat) setCell(sh, 'E' + r, { f: 'IF(C' + r + '="","",C' + r + '/(1-D' + r + ')*1.05)', n: 0 });
     });
     const h = p.head || {};

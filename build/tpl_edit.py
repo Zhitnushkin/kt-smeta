@@ -71,17 +71,16 @@ def apply(parts):
 
     # Получено
     pct_id = 165
-    numfmts.append('<numFmt numFmtId="%d" formatCode="&quot;с налогом &quot;0%%"/>' % pct_id)
-    vat_id = 166
-    numfmts.append('<numFmt numFmtId="%d" formatCode="&quot;с налогом &quot;0%%&quot; + НДС 5%%&quot;"/>' % vat_id)
-    meta = {'incPct': {}, 'incVat': {}}
+    # процент — встроенный формат 9 («12%»): свои форматы с текстом iPhone-просмотр показывает как «0 %»
+    pct_id = 9
+    meta = {'incLabelStyle': None}
     for r in INC_NAME_ROWS:
         ref = 'B%d' % r; sh = set_cell(sh, ref, '<c r="%s" s="%s"/>' % (ref, get_s(sh, ref)))
     for r in INC_ROWS:
         cs = get_s(sh, 'C%d' % r)
         sh = set_cell(sh, 'C%d' % r, '<c r="C%d" s="%s"/>' % (r, cs))
-        pid = xf_with_fmt(cs, pct_id); meta['incPct'][r] = pid; meta['incVat'][r] = xf_with_fmt(cs, vat_id)
-        sh = set_cell(sh, 'D%d' % r, '<c r="D%d" s="%d"/>' % (r, pid))
+        sh = set_cell(sh, 'D%d' % r, '<c r="D%d" s="%d"/>' % (r, xf_with_fmt(cs, pct_id)))
+        if meta['incLabelStyle'] is None: meta['incLabelStyle'] = get_s(sh, 'B%d' % (r - 1))
         sh = set_cell(sh, 'E%d' % r, '<c r="E%d" s="%d" t="str"><f>IF(C%d="","",C%d/(1-D%d))</f><v></v></c>' % (r, xf_with_fmt(cs, 4), r, r, r))
 
     st = st[:nf_m.start()] + '<numFmts count="%d">%s</numFmts>' % (len(numfmts), ''.join(numfmts)) + st[nf_m.end():]
